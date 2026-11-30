@@ -1,6 +1,6 @@
 ---
 name: recording-coach
-description: 本地录音教练：逐句提词，同时录声音和摄像头画面（同一时钟），每遍立刻存盘并由机器检查音量、留白、语速和漏读，可听中文原声和标准发音，最后导出选中的声音与画面。Use when someone must read a script on camera line by line, re-voice a film in another language, record an English version of a talk, or asks for 录音教练 / 提词录制 / 同步录声音和视频. For audio-only lines use voice-record instead.
+description: 本地录音教练：逐句提词，同时录声音和摄像头画面（同一时钟），每遍立刻存盘并由机器检查音量、留白、语速和漏读，可听中文原声和标准发音，最后导出选中的声音与画面。Use when someone must read a script on camera line by line, re-voice a film in another language, record an English version of a talk, or asks for 录音教练 / 提词录制 / 同步录声音和视频. Also builds a 跟读版 (listen-then-repeat, short phrases each with a reference clip) for a child who cannot read yet. For audio-only lines use voice-record instead.
 ---
 
 # recording-coach（录音教练）
@@ -67,6 +67,26 @@ description: 本地录音教练：逐句提词，同时录声音和摄像头画�
    **刷新不丢现场：** 刷新后不再过设置页，自动回到同一段、同一设备（按 deviceId 记）、同样的倒数、速度、长度、提词器状态和回顾页；提词窗口不随主窗口刷新关闭，两边任一刷新都会重新同步。录制或存盘时 Cmd+R 被拦下。只有“暂存离开”后才要重新点开摄像头，因为那是有意关闭。
    **回顾（V）：** 列出全部句子和状态，点一句就从开口处播放，也能连播所有已选的遍数，再跳回去重录。
 5. **导出：** 每个版本分开导：`python3 scripts/export.py <这个版本的文件夹> <输出目录>`，每段一个 wav、一个 mp4，加 `manifest.json`。段内每行的时间由录音和稿子对齐得到，再用于字幕和画面。
+
+## 跟读版：读的人还不识字（2026-11-30）
+
+来源：慕溪 4 岁 10 个月，要给 DoodLive 的路得记、出埃及配音，但看不懂稿子。做法是“先听一遍，再跟着说”：
+
+- **每段只有几个字。** 把已有版本的每句台词按标点切成短句（默认最长 9 个汉字，一两个字的不单独成段）。
+- **每段配一个原声片段**（`ref/<段 id>.mp3`，页面按 **R** 播放），从这句台词已有的一遍声音里切出来：TTS 配音、爸妈先录的一遍都行。切点用 Paraformer 逐字时间，落在两个短句之间那段静音的正中，所以不会切到字。
+- **大人操作，孩子只管说：** 大人按 R 放原声，再按空格开始和结束；没说好按 C 重录。位置自动记住，一次录几段就停，不催。
+- **和大人版分开：** 跟读版是一个新的版本文件夹（如 `ruth/rebecca-zh`），在总目录里单独登记一个项目、放进自己的分组，和大人读的长段版互不影响。
+
+```bash
+python3 scripts/followalong.py --lines <已有版本>/lines.json --clips <每句一个 <id>.wav 的文件夹> \
+        --out <新版本文件夹> --name 慕溪跟读版 --names 路得,拿俄米
+python3 scripts/serve.py <新版本文件夹> --name "慕溪跟读-路得记" --group "慕溪录音"
+python3 scripts/launcher.py <新版本文件夹> "慕溪跟读-路得记"        # 生成双击就开的 .command
+```
+
+- 只支持中文（按汉字切句，时间来自 Paraformer-zh，走 `menv asr`，全程本机）。63 句约 12 分钟，大部分是识别的时间；已经有 `<id>.chars.json` 就用 `--asr-dir` 复用。
+- 脚本结尾会报最长的一段和“没听清边界、合在一起”的段数。**做完抽查十来段：** 把 `ref/*.mp3` 再识别一遍，和这一段的字对一下；开头带进上一句尾音的，在页面上按 E 改短或重切。
+- 语气提示自动缩成“角色｜一个短语”，方便大人念给孩子听；整句原文放在画面提示里，大人知道前后文。
 
 ## 设计资产
 

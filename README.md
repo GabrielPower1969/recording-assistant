@@ -96,7 +96,7 @@ Hold the gesture toward the camera for about a second. A bar on the preview fill
 | 👎 thumb down | Start over |
 | 🙅 forearms crossed | Cancel this take |
 
-The hands are found by MediaPipe Gesture Recognizer, in the browser, on this machine. The hands have to leave
+The hands are found by MediaPipe Gesture Recognizer, in the browser, on this machine (in a worker, so the page never waits for it). The hands have to leave
 the pose before the next gesture counts.
 
 ### The text follows your voice

@@ -1123,12 +1123,13 @@ async function openDevices() {
     an.getFloatTimeDomainData(buf); let p = 0; for (const v of buf) p = Math.max(p, Math.abs(v));
     return 20 * Math.log10(p || 1e-6);
   };
+  const bars = [document.querySelector('#meter i'), document.querySelector('#fsLevel i')]; let shown = '';
   const tick = () => {
     if (meterId !== S.meter) return;
     const db = window.coachLevel();
     followTick(performance.now());
-    const w = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%';
-    document.querySelector('#meter i').style.width = w; document.querySelector('#fsLevel i').style.width = w;
+    const w = Math.round(Math.max(0, Math.min(100, (db + 60) / 60 * 100)) * 2) / 2 + '%';
+    if (w !== shown) { shown = w; bars.forEach(b => { b.style.width = w; }); }
     if (S.recording) { S.peak = Math.max(S.peak, db); const sec = (performance.now() - S.t0) / 1000 - S.lead; drawTimer(Math.max(0, sec)); }
     requestAnimationFrame(tick);
   };
@@ -1249,7 +1250,10 @@ function buildWords(box) {
 }
 function paintWords() {
   const cur = Math.min(F.words.length - 1, Math.floor(F.pos));
-  F.words.forEach((w, i) => w.spans.forEach(s => { s.classList.toggle('read', i < cur); s.classList.toggle('now', i === cur); }));
+  if (cur !== F.painted || F.paintedFor !== F.words) { // once per word, not once per frame
+    const was = F.paintedFor === F.words ? F.painted : -1; F.painted = cur; F.paintedFor = F.words;
+    F.words.forEach((w, i) => { if (was < 0 || (i >= Math.min(was, cur) && i <= Math.max(was, cur))) w.spans.forEach(s => { s.classList.toggle('read', i < cur); s.classList.toggle('now', i === cur); }); });
+  }
   const el = F.words[cur]?.spans[0], box = $('text');
   if (el) { const target = el.offsetTop - box.offsetTop - box.clientHeight * .22; box.scrollTop += (target - box.scrollTop) * .08; }
 }
@@ -1328,7 +1332,7 @@ function followStart() {
 function followStop() {
   F.active = false; F.pos = 0;
   $('main').classList.remove('live', 'still'); $('text').querySelector('.pad')?.remove(); $('text').scrollTop = 0;
-  F.words.forEach(w => w.spans.forEach(s => s.classList.remove('read', 'now')));
+  F.words.forEach(w => w.spans.forEach(s => s.classList.remove('read', 'now'))); F.painted = -1;
 }
 function followTick(now) {
   const dt = Math.min(.1, (now - F.last) / 1000); F.last = now;
@@ -1376,33 +1380,35 @@ function reportHtml(t) {
 // Measured the way a camera operator reads a face: skin exposure on the forehead and cheeks, the key-to-fill ratio
 // between the cheeks, clipped highlights inside the face outline, the face against the wall behind it, and skin hue
 // against the vectorscope skin-tone line (about 123°). Targets are common working values, not a standard.
-const VISION = { lm: null, state: 'loading', why: '' };
+// Both models run in a worker (assets/vision_worker.js). The page only hands over the current camera frame, which
+// copies no pixels, so a 4K camera and a busy GPU no longer freeze the page (measured 2026-11-30: up to 1.6 s).
+const VW = { w: null, seq: 0, wait: new Map() };
+function vwAsk(msg, transfer = []) {
+  if (!VW.w) {
+    VW.w = new Worker('/vision_worker.js');
+    VW.w.onmessage = e => { const done = VW.wait.get(e.data.id); if (done) { VW.wait.delete(e.data.id); done(e.data); } };
+    VW.w.onerror = e => { for (const done of VW.wait.values()) done({ ok: false, why: e.message || 'worker failed' }); VW.wait.clear(); };
+  }
+  return new Promise(done => { const id = ++VW.seq; VW.wait.set(id, done); try { VW.w.postMessage({ ...msg, id }, transfer); } catch (e) { VW.wait.delete(id); transfer.forEach(f => f.close?.()); done({ ok: false, why: String(e?.message || e) }); } });
+}
+const grabFrame = v => { try { return v.videoWidth ? new VideoFrame(v) : null; } catch { return null; } };
+const PROMPTER = new URLSearchParams(location.search).has('prompter'); // the main window owns the camera
+const VISION = { state: 'loading', why: '' };
 (async () => {
-  try {
-    const { FilesetResolver, FaceLandmarker } = await import('/vendor/vision_bundle.mjs');
-    const files = await FilesetResolver.forVisionTasks('/vendor/wasm');
-    const make = delegate => FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: '/vendor/face_landmarker.task', delegate }, runningMode: 'IMAGE', numFaces: 1 });
-    VISION.lm = await make('GPU').catch(() => make('CPU'));
-    VISION.state = 'ready';
-  } catch (e) { VISION.state = 'off'; VISION.why = String(e?.message || e); }
+  if (PROMPTER) return;
+  const r = await vwAsk({ k: 'init', what: 'face' });
+  VISION.state = r.ok ? 'ready' : 'off'; VISION.why = r.why || '';
   renderLight();
 })();
-/* ---- hand gestures: MediaPipe Gesture Recognizer, in this browser like the face mesh ---- */
+/* ---- hand gestures: MediaPipe Gesture Recognizer, in the same worker as the face mesh ---- */
 // Thumb up starts, thumb down starts over, crossed forearms cancel. A gesture counts only after it is held, and the
 // hands must leave the pose before the next one counts, so a hand that lingers never fires twice.
-const GEST = { rec: null, state: 'loading', on: recall('coach-gesture') !== '0', cur: null, since: 0, armed: true, gone: 0, busy: false };
+const GEST = { state: 'loading', on: recall('coach-gesture') !== '0', cur: null, since: 0, armed: true, gone: 0, busy: false };
 const GEST_NAME = { up: '👍 开始', down: '👎 重录', cross: '🙅 取消' };
-const GW = 480, gestCanvas = document.createElement('canvas');
-const gestCtx = gestCanvas.getContext('2d', { willReadFrequently: true });
 (async () => {
-  if (new URLSearchParams(location.search).has('prompter')) return; // the main window owns the camera
-  try {
-    const { FilesetResolver, GestureRecognizer } = await import('/vendor/vision_bundle.mjs');
-    const files = await FilesetResolver.forVisionTasks('/vendor/wasm');
-    const make = delegate => GestureRecognizer.createFromOptions(files, { baseOptions: { modelAssetPath: '/vendor/gesture_recognizer.task', delegate }, runningMode: 'VIDEO', numHands: 2 });
-    GEST.rec = await make('GPU').catch(() => make('CPU'));
-    GEST.state = 'ready';
-  } catch (e) { GEST.state = 'off'; }
+  if (PROMPTER) return;
+  const r = await vwAsk({ k: 'init', what: 'gesture' });
+  GEST.state = r.ok ? 'ready' : 'off';
   renderGest();
 })();
 function renderGest() {
@@ -1443,15 +1449,15 @@ function gestFire(g) {
   else if (g === 'down') redoRec();
   else if (g === 'cross' && S.recording) { cancelRec(); setSt('手势 🙅：已取消，这一遍没有保存'); }
 }
-setInterval(() => {
+setInterval(async () => {
   if (!GEST.on || GEST.state !== 'ready' || GEST.busy || !S.stream || document.hidden || S.rv.open || S.uploading && !S.recording) return;
   if ($('studio').classList.contains('hide') || !$('held').classList.contains('hide') || !$('keys').classList.contains('hide') || editOpen()) return;
-  const v = $('cam'); if (!v.videoWidth) return;
+  const frame = grabFrame($('cam')); if (!frame) return;
   GEST.busy = true;
   try {
-    gestCanvas.width = GW; gestCanvas.height = Math.round(GW * v.videoHeight / v.videoWidth);
-    gestCtx.drawImage(v, 0, 0, gestCanvas.width, gestCanvas.height);
-    const now = performance.now(), g = gestRead(GEST.rec.recognizeForVideo(gestCanvas, now));
+    const now = performance.now(), r = await vwAsk({ k: 'gesture', frame, t: now }, [frame]);
+    if (!r.res || !GEST.on) return;
+    const g = gestRead(r.res);
     // What a gesture would do right now; one that would do nothing is not shown at all.
     const useful = g === 'up' ? !S.recording && !S.counting : g === 'cross' ? S.recording : !!g;
     if (!useful) { if (!g) { if (!GEST.gone) GEST.gone = now; if (now - GEST.gone > 350) GEST.armed = true; } GEST.cur = null; gestBadge(null); return; }
@@ -1463,52 +1469,11 @@ setInterval(() => {
     if (part >= 1) { GEST.armed = false; GEST.cur = null; gestBadge(null); gestFire(g); }
   } catch { /* one bad frame */ } finally { GEST.busy = false; }
 }, 150);
-const FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109];
-const PATCH = { forehead: [151, 108, 337], cheekA: [50, 101, 118], cheekB: [280, 330, 347], chin: [199, 175] };
 const SKIN_LINE = 123; // degrees on a vectorscope; every skin tone sits near it under neutral light
-const LW = 640, lightCanvas = document.createElement('canvas');
-const lightCtx = lightCanvas.getContext('2d', { willReadFrequently: true });
 const lin = y => Math.pow(Math.max(1, y) / 255, 2.2); // back to linear light, so differences read as camera stops
 const stops = (a, b) => Math.log2(lin(a) / lin(b));
 const median = a => { if (!a.length) return NaN; const s = Float32Array.from(a).sort(); return s[s.length >> 1]; };
-function inPoly(x, y, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; }
-function measureLight(src) {
-  const w = src.videoWidth || src.naturalWidth, h = src.videoHeight || src.naturalHeight;
-  if (!w || VISION.state !== 'ready') return null;
-  const W = LW, H = Math.round(LW * h / w); lightCanvas.width = W; lightCanvas.height = H;
-  lightCtx.drawImage(src, 0, 0, W, H);
-  const lm = VISION.lm.detect(lightCanvas).faceLandmarks?.[0];
-  if (!lm) return { none: true };
-  const px = lightCtx.getImageData(0, 0, W, H).data, P = i => [lm[i].x * W, lm[i].y * H];
-  const luma = i => .2126 * px[i] + .7152 * px[i + 1] + .0722 * px[i + 2];
-  const faceW = Math.hypot(P(234)[0] - P(454)[0], P(234)[1] - P(454)[1]), r = Math.max(2, faceW * .06);
-  const sample = ids => { const out = { y: [], cb: [], cr: [], x: 0 };
-    for (const id of ids) { const [cx, cy] = P(id); out.x += cx / ids.length;
-      for (let y = Math.max(0, cy - r | 0); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, cx - r | 0); x <= Math.min(W - 1, cx + r); x++) {
-        if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
-        const i = (y * W + x) * 4, R = px[i], G = px[i + 1], B = px[i + 2];
-        out.y.push(luma(i)); out.cb.push(-.1146 * R - .3854 * G + .5 * B); out.cr.push(.5 * R - .4542 * G - .0458 * B);
-      } }
-    return out; };
-  const fh = sample(PATCH.forehead), ca = sample(PATCH.cheekA), cb = sample(PATCH.cheekB), ch = sample(PATCH.chin);
-  const all = [...fh.y, ...ca.y, ...cb.y, ...ch.y], skin = median(all);
-  const [L, R] = ca.x < cb.x ? [ca, cb] : [cb, ca]; // the picture's left is the speaker's right cheek
-  // Clipping and background: inside the face outline, and beside the head down to the chin.
-  const oval = FACE_OVAL.map(P), xs = oval.map(p => p[0]), ys = oval.map(p => p[1]);
-  const x0 = Math.max(0, Math.min(...xs) | 0), x1 = Math.min(W - 1, Math.max(...xs) | 0), y0 = Math.max(0, Math.min(...ys) | 0), y1 = Math.min(H - 1, Math.max(...ys) | 0);
-  let clip = 0, n = 0;
-  for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) if (inPoly(x, y, oval)) { n++; if (luma((y * W + x) * 4) >= 247) clip++; }
-  const bg = [], pad = (x1 - x0) * .25;
-  for (let y = 0; y < y1; y += 4) for (let x = 0; x < W; x += 4) if (x < x0 - pad || x > x1 + pad) bg.push(luma((y * W + x) * 4));
-  const keep = a => a.filter((_, i) => all[i] < 247); // clipped skin has lost its colour
-  const cbs = [...fh.cb, ...ca.cb, ...cb.cb, ...ch.cb], crs = [...fh.cr, ...ca.cr, ...cb.cr, ...ch.cr];
-  const mcb = median(keep(cbs)), mcr = median(keep(crs));
-  const eye = (lm[33].y + lm[263].y) / 2, chin = lm[152].y;
-  return { face: Math.round(skin / 2.55), side: +stops(median(L.y), median(R.y)).toFixed(2), clip: +(clip / Math.max(1, n) * 100).toFixed(1),
-    bg: +stops(skin, median(bg)).toFixed(2), hue: +(Math.atan2(mcr, mcb) * 180 / Math.PI).toFixed(1), sat: +(Math.hypot(mcb, mcr) / 1.28).toFixed(1),
-    eye: +eye.toFixed(3), size: +((chin - eye) / .23).toFixed(2), x: +(1 - lm[1].x).toFixed(3), // x as seen in the mirrored preview
-    oval: FACE_OVAL.map(i => [1 - lm[i].x, lm[i].y]), dots: [...PATCH.forehead, ...PATCH.cheekA, ...PATCH.cheekB, ...PATCH.chin].map(i => [1 - lm[i].x, lm[i].y]) };
-}
+// The measurement itself (face mesh, skin patches, clipping, background, hue) is measureLight in assets/vision_worker.js.
 // ok / warn / bad per row. Only clipping and a very dark face cannot be fixed later; the rest is advice.
 function lightRows(m, base) {
   if (!m) return null;
@@ -1562,11 +1527,12 @@ function takeLight(samples) {
   return out;
 }
 let lightBusy = false, lightLast = 0;
-setInterval(() => { // half a second when idle; every two seconds during a take, so the recording keeps its frames
+setInterval(async () => { // half a second when idle; every two seconds during a take, so the recording keeps its frames
   if (!S.stream || document.hidden || S.rv.open || lightBusy || VISION.state !== 'ready') return;
   const now = performance.now(); if (S.recording && now - lightLast < 2000) return;
+  const frame = grabFrame($('cam')); if (!frame) return;
   lightBusy = true; lightLast = now;
-  try { const m = measureLight($('cam')); if (m) { S.light = m; if (S.recording && !S.counting && !m.none) S.lightTake?.push(m); if (!S.recording) renderLight(); } }
+  try { const { m } = await vwAsk({ k: 'light', frame }, [frame]); if (m) { S.light = m; if (S.recording && !S.counting && !m.none) S.lightTake?.push(m); if (!S.recording) renderLight(); } }
   finally { lightBusy = false; }
 }, 500);
 $('lightBase').onclick = async () => {
@@ -1735,7 +1701,10 @@ async function upload(blob, id, mime, devices, attempt = 1) {
 }
 async function pollReports() {
   const pending = Object.values(S.takes).flat().some(t => !t.report);
-  if (pending && !S.recording) { await refresh().catch(() => {}); renderTakes(); renderStrip(); if (!Object.values(S.takes).flat().some(t => !t.report)) { const note = (S.takes[line().id] || []).at(-1)?.report?.notes?.[0]; setSt(note || '检查完成', !!note); } }
+  if (pending && !S.recording) {
+    const before = JSON.stringify([S.takes, S.picks]); await refresh().catch(() => {});
+    if (JSON.stringify([S.takes, S.picks]) === before) return; // still checking: leave the players alone
+    renderTakes(); renderStrip(); if (!Object.values(S.takes).flat().some(t => !t.report)) { const note = (S.takes[line().id] || []).at(-1)?.report?.notes?.[0]; setSt(note || '检查完成', !!note); } }
 }
 function go(i) {
   if (S.recording || S.switching || i < 0 || i >= S.lines.length) return;

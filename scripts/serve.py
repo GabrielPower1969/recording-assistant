@@ -701,6 +701,8 @@ class Handler(BaseHTTPRequestHandler):
         s, u = self.session, urlparse(self.path)
         if u.path in ("/", "/coach.html"):
             return self._file(HERE.parent / "assets" / "coach.html", "text/html; charset=utf-8")
+        if u.path == "/vision_worker.js":  # face lighting and gestures, off the page's main thread
+            return self._file(HERE.parent / "assets" / "vision_worker.js", "text/javascript")
         if m := re.match(r"^/brand/([a-z0-9-]+\.png)$", u.path):
             return self._file(HERE.parent / "assets" / "brand" / m.group(1), "image/png")
         if u.path == "/favicon.ico":

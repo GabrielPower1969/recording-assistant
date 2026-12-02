@@ -214,6 +214,7 @@
   #camTools button.on::before, .tool.on::before { content:""; position:absolute; top:4px; left:50%; width:12px; height:3px; margin-left:-6px; border-radius:2px; background:var(--lit); box-shadow:0 0 5px var(--lit); }
   #camStage:fullscreen #camTools { position:absolute; z-index:2; display:flex; margin:0; } #camStage:fullscreen #camTools span, #camStage:fullscreen #camTools kbd { display:none; }
   #fsHud { display:none; }
+  #fsLightBox { display:none; } #camStage:fullscreen #fsLightBox { display:block; position:absolute; left:24px; top:24px; }
   #camStage:fullscreen { background:#000; display:flex; align-items:center; justify-content:center; }
   #camStage:fullscreen #camWrap { width:min(100vw, calc(100vh * 16 / 9)); border-radius:0; border:0; }
   #camStage:fullscreen #camTools { right:24px; bottom:24px; } #camStage:fullscreen #camTools button { width:46px; height:46px; border-radius:4px; }
@@ -405,6 +406,21 @@
   #pmCam { width:100%; height:100%; display:block; object-fit:cover; transform:scaleX(-1); }
   #pm.nocam #pmCamWrap { display:none; }
   #pm.rec #pmCamWrap { outline:3px solid #E2452D; }
+  /* X: the whole prompter becomes the self view, with the face readings on it (2026-12-02) */
+  #pmLight, #pmFaceSvg { display:none; }
+  #pm.big #pmCamWrap { display:block; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:min(100%, calc(100vh * 16 / 9)); height:auto; aspect-ratio:16/9; z-index:5; border-radius:0; outline-offset:-3px; }
+  #pm.big { background:#000; } #pm.big #pmBox, #pm.big #pmInfo, #pm.big #pmFoot { visibility:hidden; } #pm.big #pmToast, #pm.big #pmCount, #pm.big #pmDone { z-index:6; }
+  #pm.big #pmFaceSvg { display:block; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  #pmFaceSvg polygon, #fsFaceNote polygon { fill:none; stroke:#fff9; stroke-width:2px; stroke-dasharray:6 5; vector-effect:non-scaling-stroke; }
+  #pmFaceSvg polygon.ok { stroke:#4fdc8fcc; } #pmFaceSvg polygon.warn { stroke:#ffcf4acc; } #pmFaceSvg polygon.bad { stroke:#ff6470cc; } #pmFaceSvg circle { fill:#ffffffaa; }
+  #pm.big #pmLight { display:block; position:absolute; left:2vw; bottom:2vw; }
+  .lightCard { max-width:min(46vw,620px); background:#0c0d0ee6; border-radius:10px; padding:14px 18px; color:#E6E6E2; font-size:clamp(15px,1.5vw,21px); line-height:1.4; z-index:2; }
+  .lightCard .hd { display:flex; align-items:center; gap:8px; font-weight:700; margin-bottom:8px; }
+  .lightCard dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:6px 14px; align-items:start; }
+  .lightCard dt { display:flex; align-items:center; gap:8px; color:#b9bbbd; white-space:nowrap; } .lightCard dd { margin:0; }
+  .lightCard small { display:block; color:#b9bbbd; font-size:.78em; }
+  .lightCard .dot { width:.6em; height:.6em; }
+  .lightCard .back { margin-top:10px; color:#8E9193; font-size:.78em; }
   #pmBox { flex:1; min-height:0; overflow:hidden; position:relative; }
   #pmText { position:relative; padding:0 6vw; font-weight:600; line-height:1.5; will-change:transform; }
   #pmText p { margin:0 0 .35em; }
@@ -647,8 +663,9 @@
   <aside id="side">
     <div id="camStage">
       <div id="camWrap" class="guided"><video id="cam" autoplay muted playsinline></video><svg id="faceSvg" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><svg class="guide" viewBox="0 0 1600 900" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><g class="gOut"><ellipse cx="800" cy="344" rx="152" ry="207"/><path d="M714 515 C716 560 716 590 690 610 C640 648 520 650 440 712 C390 750 372 820 366 900 M886 515 C884 560 884 590 910 610 C960 648 1080 650 1160 712 C1210 750 1228 820 1234 900"/></g><line class="gEye" x1="0" y1="344" x2="1600" y2="344"/></g></svg></div>
-      <div id="gestBadge" class="hide"></div><div id="camTools"><button id="gestBtn" title="手势：👍 开始，👎 重录，双手打叉取消（H 开关）"><svg class="ic"><use href="#i-hand"/></svg><span>手势</span><kbd>H</kbd></button><button id="guideBtn" title="构图线：眼睛放在金线上，头在轮廓里动就好（G）"><svg class="ic"><use href="#i-grid"/></svg><span>构图线</span><kbd>G</kbd></button><button id="fullBtn" title="全屏预览，录之前对构图（Esc 退出）"><svg class="ic"><use href="#i-full"/></svg><span>全屏看</span></button><button id="camOffBtn" class="hide"></button></div>
-      <div id="fsHud"><svg class="ic"><use href="#i-mic"/></svg><div id="fsLevel"><i></i><b></b></div><span id="fsSpec"></span><span id="fsLight"></span><span style="color:var(--mut)">眼睛放金线上 · G 构图线 · Esc 退出</span></div>
+      <div id="gestBadge" class="hide"></div><div id="camTools"><button id="gestBtn" title="手势：👍 开始，👎 重录，双手打叉取消（H 开关）"><svg class="ic"><use href="#i-hand"/></svg><span>手势</span><kbd>H</kbd></button><button id="guideBtn" title="构图线：眼睛放在金线上，头在轮廓里动就好（G）"><svg class="ic"><use href="#i-grid"/></svg><span>构图线</span><kbd>G</kbd></button><button id="fullBtn" title="全屏看自己，连同打光读数（X；再按 X 或 Esc 退出）"><svg class="ic"><use href="#i-full"/></svg><span>全屏看</span><kbd>X</kbd></button><button id="camOffBtn" class="hide"></button></div>
+      <div id="fsHud"><svg class="ic"><use href="#i-mic"/></svg><div id="fsLevel"><i></i><b></b></div><span id="fsSpec"></span><span id="fsLight"></span><span style="color:var(--mut)">眼睛放金线上 · G 构图线 · X 或 Esc 退出</span></div>
+      <div id="fsLightBox" class="lightCard"></div>
     </div>
     <div id="levelRow" title="说话时最响到白线附近最好，差一点也没关系"><svg class="ic"><use href="#i-mic"/></svg><div id="meter"><i></i><b></b></div></div>
     <details class="sec" id="secLight" open><summary><i class="dot" id="lightDot"></i>打光 <small id="lightSum">测量中…</small></summary><div class="body">
@@ -760,6 +777,7 @@
       <dt><kbd>F</kbd></dt><dd>全屏</dd>
       <dt><kbd>M</kbd></dt><dd>换翻转方向</dd>
       <dt><kbd>K</kbd></dt><dd>显示、隐藏自己的画面</dd>
+      <dt><kbd>X</kbd></dt><dd>全屏看自己：脸的轮廓和打光读数（亮度、左右光比、肤色……）一起显示；开着提词器就在提词器上看。再按 X 或 Esc 回去</dd>
     </dl></div>
     <div><h3>画面和回看</h3><dl>
       <dt><kbd>G</kbd></dt><dd>构图线</dd>
@@ -774,7 +792,7 @@
 
 <section id="pm" class="hide" aria-label="提词器">
   <div id="pmFlip">
-    <div id="pmTop"><div id="pmInfo"><span id="pmNum"></span><span id="pmRec"></span><div id="pmTone"></div><div id="pmLevel" aria-hidden="true"><i></i><b></b></div></div><div id="pmCamWrap" class="guided"><video id="pmCam" autoplay muted playsinline></video><svg class="guide" viewBox="0 0 1600 900" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><g class="gOut"><ellipse cx="800" cy="344" rx="152" ry="207"/><path d="M714 515 C716 560 716 590 690 610 C640 648 520 650 440 712 C390 750 372 820 366 900 M886 515 C884 560 884 590 910 610 C960 648 1080 650 1160 712 C1210 750 1228 820 1234 900"/></g><line class="gEye" x1="0" y1="344" x2="1600" y2="344"/></g></svg></div></div>
+    <div id="pmTop"><div id="pmInfo"><span id="pmNum"></span><span id="pmRec"></span><div id="pmTone"></div><div id="pmLevel" aria-hidden="true"><i></i><b></b></div></div><div id="pmCamWrap" class="guided"><video id="pmCam" autoplay muted playsinline></video><svg id="pmFaceSvg" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><div id="pmLight" class="lightCard"></div><svg class="guide" viewBox="0 0 1600 900" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><g class="gOut"><ellipse cx="800" cy="344" rx="152" ry="207"/><path d="M714 515 C716 560 716 590 690 610 C640 648 520 650 440 712 C390 750 372 820 366 900 M886 515 C884 560 884 590 910 610 C960 648 1080 650 1160 712 C1210 750 1228 820 1234 900"/></g><line class="gEye" x1="0" y1="344" x2="1600" y2="344"/></g></svg></div></div>
     <div id="pmBox"><div id="pmText"></div><i id="pmMark"></i></div>
     <div id="pmFoot"></div>
     <div id="pmCount" class="hide"></div>
@@ -1518,9 +1536,22 @@ function renderLight() {
   $('lightBaseTxt').textContent = S.store?.light_base ? `基准：脸 ${S.store.light_base.face}%` : '还没有基准，第一遍选中后自动记下';
   $('lightBase').disabled = !m || m.none;
   $('fsLight').textContent = '打光 ' + v.sum;
+  $('fsLightBox').innerHTML = lightCard(v, 'X 或 Esc 退出全屏');
   // The face outline the measurement used, mirrored like the preview. Drawn on the page only.
   $('faceSvg').innerHTML = m && m.oval ? `<polygon class="${v.level}" points="${m.oval.map(p => p.join(',')).join(' ')}"/>` + m.dots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".006"/>`).join('') : '';
 }
+// The readings as one card: the full-screen preview and the prompter's big self view both show it.
+function lightCard(v, back) {
+  if (!v) return `<div class="hd">${VISION.state === 'off' ? '打光检测没装好，录制不受影响' : '正在找脸…'}</div>`;
+  return `<div class="hd"><i class="dot ${v.level}"></i>打光：${esc(v.sum)}</div><dl>${v.rows.map(([k, val, st, tip]) => `<dt><i class="dot ${st}"></i>${k}</dt><dd>${esc(val)}${tip ? `<small>${esc(tip)}</small>` : ''}</dd>`).join('')}</dl>` + (back ? `<div class="back">${back}</div>` : '');
+}
+const faceMarks = m => m && m.oval ? `<polygon class="${lightRows(m, S.store?.light_base)?.level || ''}" points="${m.oval.map(p => p.join(',')).join(' ')}"/>` + m.dots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".006"/>`).join('') : '';
+// What the prompter's big self view shows; sent only while it is open.
+function pmLightSend() {
+  if (!pmBigOn()) return;
+  pmSend({ k: 'light', card: lightCard(VISION.state === 'ready' ? lightRows(S.light, S.store?.light_base) : null, '再按 X 或 Esc 回到稿子'), marks: faceMarks(S.light) });
+}
+const camFullOn = () => document.fullscreenElement === $('camStage');
 function takeLight(samples) {
   if (!samples.length) return null;
   const out = {}; for (const k of ['face', 'side', 'clip', 'bg', 'hue', 'sat', 'eye', 'size', 'x']) out[k] = +median(samples.map(s => s[k])).toFixed(3);
@@ -1532,7 +1563,7 @@ setInterval(async () => { // half a second when idle; every two seconds during a
   const now = performance.now(); if (S.recording && now - lightLast < 2000) return;
   const frame = grabFrame($('cam')); if (!frame) return;
   lightBusy = true; lightLast = now;
-  try { const { m } = await vwAsk({ k: 'light', frame }, [frame]); if (m) { S.light = m; if (S.recording && !S.counting && !m.none) S.lightTake?.push(m); if (!S.recording) renderLight(); } }
+  try { const { m } = await vwAsk({ k: 'light', frame }, [frame]); if (m) { S.light = m; if (S.recording && !S.counting && !m.none) S.lightTake?.push(m); if (!S.recording || camFullOn()) renderLight(); pmLightSend(); } }
   finally { lightBusy = false; }
 }, 500);
 $('lightBase').onclick = async () => {
@@ -1759,8 +1790,13 @@ async function takesClick(e) {
 }
 $('takes').addEventListener('click', takesClick); $('storeBox').addEventListener('click', takesClick); $('audioRow').addEventListener('click', e => { if (e.target.closest('button')) { e.preventDefault(); takesClick(e); } });
 // Full-screen preview, to set up framing before a take. The overlay is page-only, as in the small preview.
-$('fullBtn').addEventListener('click', e => { e.currentTarget.blur(); document.fullscreenElement ? document.exitFullscreen() : $('camStage').requestFullscreen().catch(() => {}); });
-document.addEventListener('fullscreenchange', () => { const on = document.fullscreenElement === $('camStage'); $('fullBtn').querySelector('use').setAttribute('href', on ? '#i-exitfull' : '#i-full'); $('fullBtn').title = on ? '退出全屏（Esc）' : '全屏预览，录之前对构图（Esc 退出）'; });
+$('fullBtn').addEventListener('click', e => { e.currentTarget.blur(); camFull(); });
+let camFullLeft = 0;
+function camFull(on = !camFullOn()) {
+  if (on) { $('camStage').requestFullscreen().then(() => { renderLight(); toast('全屏看自己 · 再按 X 或 Esc 退出'); }).catch(() => {}); }
+  else if (camFullOn()) document.exitFullscreen().catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => { const on = camFullOn(); if (!on && $('fullBtn').querySelector('use').getAttribute('href') === '#i-exitfull') camFullLeft = performance.now(); $('fullBtn').querySelector('use').setAttribute('href', on ? '#i-exitfull' : '#i-full'); $('fullBtn').title = on ? '退出全屏（X 或 Esc）' : '全屏看自己，连同打光读数（X；再按 X 或 Esc 退出）'; });
 $('guideBtn').addEventListener('click', e => { e.currentTarget.blur(); toggleGuide(); });
 $('guideBtn').classList.toggle('on', !document.body.classList.contains('noguide'));
 for (const id of ['secLight', 'secDev', 'secTakes']) { const d = $(id), k = 'coach-' + id; if (recall(k)) d.open = recall(k) === '1'; d.addEventListener('toggle', () => remember(k, d.open ? '1' : '0')); }
@@ -1982,6 +2018,12 @@ function handleKey(e) {
   if (e.key === '?' || e.key === '/') { toggleKeys(true); return; }
   if (S.rv.open) { if (e.key === 'Escape') closeReview(); return; }
   if (e.target.matches?.("select") || $('studio').classList.contains('hide') || !$('held').classList.contains('hide')) return;
+  if (e.key === 'x' || e.key === 'X') { if (PM.here) pmKey('x'); else if (S.pmRemote) { S.pmBig = !S.pmBig; pmSend({ k: 'pmKey', key: 'x' }); pmLightSend(); } else camFull(); return; }
+  if (e.key === 'Escape') { // leaving a big view comes first; the next Esc cancels the take
+    if (pmBigOn()) { if (PM.here) pmKey('x'); else { S.pmBig = false; pmSend({ k: 'pmKey', key: 'x' }); } return; }
+    if (camFullOn()) { document.exitFullscreen().catch(() => {}); return; }
+    if (performance.now() - camFullLeft < 400) return; // the browser already used this Esc to leave full screen
+  }
   if (e.key === 'Escape' || e.key === 'Backspace') { cancelRec(); return; }
   if (e.key === 'v' || e.key === 'V') { openReview(); return; }
   if (e.key === 't' || e.key === 'T') { togglePrompter(!!e.shiftKey); return; }
@@ -2012,8 +2054,8 @@ const READ_LINE = .08; // near the top of the text area, just under the self vie
 // The glass swaps near and far: a tablet lying flat with its top toward the glass needs a top-bottom flip.
 // A left-right flip there reads upside down (tested on a real rig); it suits a tablet turned around.
 const FLIPS = ['y', 'none', 'x'], FLIP_NAME = { x: '左右翻转', y: '上下翻转（玻璃提词器用这个）', none: '不翻转（直接看屏幕）' };
-const PM_KEYS = new Set(['m', '+', '=', '-', '_', 'f', 'k']);
-const PM = { cam: recall('coach-pm-cam') !== '0', here: false, html: null, words: [], tops: [], starts: [], lineOf: [], pos: 0, cur: -1, y: 0, peek: 0, last: 0, rec: false, active: false, rate: 1, speed: 1, scroll: true, t0: 0, flip: FLIPS.includes(recall('coach-pm-flip3')) ? recall('coach-pm-flip3') : 'y', size: Math.min(12, Math.max(2.5, +recall('coach-pm-size') || 5.5)) };
+const PM_KEYS = new Set(['m', '+', '=', '-', '_', 'f', 'k', 'x']);
+const PM = { cam: recall('coach-pm-cam') !== '0', big: false, light: null, here: false, html: null, words: [], tops: [], starts: [], lineOf: [], pos: 0, cur: -1, y: 0, peek: 0, last: 0, rec: false, active: false, rate: 1, speed: 1, scroll: true, t0: 0, flip: FLIPS.includes(recall('coach-pm-flip3')) ? recall('coach-pm-flip3') : 'y', size: Math.min(12, Math.max(2.5, +recall('coach-pm-size') || 5.5)) };
 const pmCh = new BroadcastChannel('coach-prompter');
 pmCh.addEventListener('message', () => { lastActive = Date.now(); }); // keys pressed on the prompter screen count too
 document.body.classList.toggle('noguide', recall('coach-guide') === '0');
@@ -2040,6 +2082,7 @@ function pmHandle(m) {
   else if (m.k === 'banner') { if (PM_WINDOW) bannerLocal(m.kind, m.title, m.sub); }
   else if (m.k === 'guide') document.body.classList.toggle('noguide', m.off);
   else if (m.k === 'pmKey') pmKey(m.key);
+  else if (m.k === 'light') { PM.light = m; if (PM.big) { $('pmLight').innerHTML = m.card; $('pmFaceSvg').innerHTML = m.marks; } }
   else if (m.k === 'close' && PM_WINDOW) window.close();
 }
 // The self view shows the stream being recorded; a second window borrows it from the main page, opening no second capture.
@@ -2147,9 +2190,20 @@ function pmKey(key) {
   else if (k === '+' || k === '=') PM.size = Math.min(12, +(PM.size + .5).toFixed(1));
   else if (k === '-' || k === '_') PM.size = Math.max(2.5, +(PM.size - .5).toFixed(1));
   else if (k === 'f') return pmFull();
+  else if (k === 'x') { // the self view fills the prompter, with the face readings: for checking even skin and light
+    PM.big = !PM.big; pmBig();
+    if (PM_WINDOW) pmCh.postMessage({ k: 'big', on: PM.big }); else pmLightSend();
+    if (PM.big && !document.fullscreenElement) pmFull(true);
+    return toastLocal(PM.big ? '看自己 · 再按 X 或 Esc 回到稿子' : '回到稿子 · 按 X 再看自己');
+  }
   if ('+=-_'.includes(k)) toastLocal(`字号 ${PM.size.toFixed(1)}`);
   remember('coach-pm-size', PM.size);
   pmLayout(); if (PM_WINDOW) pmCh.postMessage({ k: 'hello' }); else pmSync();
+}
+const pmBigOn = () => PM.here ? PM.big : !!S.pmBig;
+function pmBig() {
+  $('pm').classList.toggle('big', PM.big); pmAttachCam();
+  $('pmLight').innerHTML = PM.light?.card || lightCard(null); $('pmFaceSvg').innerHTML = PM.light?.marks || '';
 }
 async function pmFull(on = !document.fullscreenElement) {
   try {
@@ -2160,6 +2214,7 @@ async function pmFull(on = !document.fullscreenElement) {
 const PM_ALONE_MSG = '只有一块屏幕，提词器铺满这块屏。要用 iPad 随航：先在控制中心连上，再按 T。';
 function pmHere(on) {
   PM.here = on; $('pm').classList.toggle('hide', !on); remember('coach-pm', on ? 'here' : null);
+  if (!on && PM.big) { PM.big = false; pmBig(); }
   renderPmBtn();
   if (on) { pmFull(true); pmSync(); pmLayout(); } else {
     if (document.fullscreenElement) pmFull(false);
@@ -2204,8 +2259,9 @@ pmCh.onmessage = ({ data: m }) => {
     if (m.k === 'ping') return pmCh.postMessage({ k: 'hello' });
     return pmHandle(m);
   }
-  if (m.k === 'hello') { S.pmRemote = true; pmHello?.(); renderPmBtn(); pmSync(); }
-  else if (m.k === 'bye') { S.pmRemote = false; if (recall('coach-pm') === 'screen') remember('coach-pm', null); renderPmBtn(); }
+  if (m.k === 'hello') { S.pmRemote = true; S.pmBig = false; pmHello?.(); renderPmBtn(); pmSync(); }
+  else if (m.k === 'big') { S.pmBig = m.on; pmLightSend(); }
+  else if (m.k === 'bye') { S.pmRemote = false; S.pmBig = false; if (recall('coach-pm') === 'screen') remember('coach-pm', null); renderPmBtn(); }
   else if (m.k === 'key') handleKey({ key: m.key, code: m.code, target: {}, preventDefault() {} });
 };
 requestAnimationFrame(pmFrame);
@@ -2243,6 +2299,7 @@ if (PM_WINDOW) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '?' || e.key === '/' || (e.key === 'Escape' && !$('keys').classList.contains('hide'))) { e.preventDefault(); return toggleKeys(e.key === 'Escape' ? false : undefined); }
     if (PM_KEYS.has(e.key.toLowerCase())) return pmKey(e.key);
+    if (e.key === 'Escape' && PM.big) { e.preventDefault(); return pmKey('x'); }
     e.preventDefault();
     pmCh.postMessage({ k: 'key', key: e.key, code: e.code });
   }, true);

@@ -214,6 +214,13 @@
   #camTools button.on::before, .tool.on::before { content:""; position:absolute; top:4px; left:50%; width:12px; height:3px; margin-left:-6px; border-radius:2px; background:var(--lit); box-shadow:0 0 5px var(--lit); }
   #camStage:fullscreen #camTools { position:absolute; z-index:2; display:flex; margin:0; } #camStage:fullscreen #camTools span, #camStage:fullscreen #camTools kbd { display:none; }
   #fsHud { display:none; }
+  /* W: the latest take plays over everything, in the window or the full-screen view or on the prompter (2026-12-02) */
+  #replay, #pmPlay { position:fixed; inset:0; z-index:60; background:#000; display:flex; align-items:center; justify-content:center; }
+  #replay.hide, #pmPlay.hide { display:none; }
+  #replay video, #pmPlay video { width:100%; height:100%; object-fit:contain; }
+  .replayTag { position:absolute; left:24px; top:20px; background:#0c0d0ee6; color:#E6E6E2; border-radius:8px; padding:10px 16px; font-size:clamp(16px,1.6vw,26px); font-weight:700; font-variant-numeric:tabular-nums; }
+  .replayTag small { display:block; font-weight:400; font-size:.7em; color:#b9bbbd; }
+  .take .hd .dur { font-variant-numeric:tabular-nums; } .take .hd .dur.short { color:var(--rec); }
   #fsLightBox { display:none; } #camStage:fullscreen #fsLightBox { display:block; position:absolute; left:24px; top:24px; }
   #camStage:fullscreen { background:#000; display:flex; align-items:center; justify-content:center; }
   #camStage:fullscreen #camWrap { width:min(100vw, calc(100vh * 16 / 9)); border-radius:0; border:0; }
@@ -664,6 +671,7 @@
     <div id="camStage">
       <div id="camWrap" class="guided"><video id="cam" autoplay muted playsinline></video><svg id="faceSvg" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><svg class="guide" viewBox="0 0 1600 900" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><g class="gOut"><ellipse cx="800" cy="344" rx="152" ry="207"/><path d="M714 515 C716 560 716 590 690 610 C640 648 520 650 440 712 C390 750 372 820 366 900 M886 515 C884 560 884 590 910 610 C960 648 1080 650 1160 712 C1210 750 1228 820 1234 900"/></g><line class="gEye" x1="0" y1="344" x2="1600" y2="344"/></g></svg></div>
       <div id="gestBadge" class="hide"></div><div id="camTools"><button id="gestBtn" title="手势：👍 开始，👎 重录，双手打叉取消（H 开关）"><svg class="ic"><use href="#i-hand"/></svg><span>手势</span><kbd>H</kbd></button><button id="guideBtn" title="构图线：眼睛放在金线上，头在轮廓里动就好（G）"><svg class="ic"><use href="#i-grid"/></svg><span>构图线</span><kbd>G</kbd></button><button id="fullBtn" title="全屏看自己，连同打光读数（X；再按 X 或 Esc 退出）"><svg class="ic"><use href="#i-full"/></svg><span>全屏看</span><kbd>X</kbd></button><button id="camOffBtn" class="hide"></button></div>
+      <div id="replay" class="hide"><video id="replayVideo" playsinline preload="auto"></video><div class="replayTag"></div></div>
       <div id="fsHud"><svg class="ic"><use href="#i-mic"/></svg><div id="fsLevel"><i></i><b></b></div><span id="fsSpec"></span><span id="fsLight"></span><span style="color:var(--mut)">眼睛放金线上 · G 构图线 · X 或 Esc 退出</span></div>
       <div id="fsLightBox" class="lightCard"></div>
     </div>
@@ -781,6 +789,7 @@
     </dl></div>
     <div><h3>画面和回看</h3><dl>
       <dt><kbd>G</kbd></dt><dd>构图线</dd>
+      <dt><kbd>W</kbd></dt><dd>马上从头播刚录完的那一遍，铺满整屏（开着提词器就在提词器上播）；Esc 关，播完自动关</dd>
       <dt><kbd>V</kbd></dt><dd>回顾录过的段：回看、删除、清理</dd>
       <dt><kbd>O</kbd></dt><dd>打开录音文件夹</dd>
       <dt><kbd>R</kbd></dt><dd>听中文原声</dd>
@@ -798,6 +807,7 @@
     <div id="pmCount" class="hide"></div>
     <div id="pmToast" class="hide"></div>
     <div id="pmDone" class="hide"></div>
+    <div id="pmPlay" class="hide"><video id="pmPlayVideo" playsinline preload="auto"></video><div class="replayTag"></div></div>
   </div>
 </section>
 
@@ -1587,7 +1597,7 @@ function renderTakes(force) {
   $('takesSum').textContent = list.length ? `${list.length} 遍` : '';
   box.innerHTML = (list.length ? '' : '<div id="takesEmpty">还没录。按空格开始。</div>') + list.slice().reverse().map(t => `
     <div class="take ${S.picks[L.id] === t.name ? 'picked' : ''}">
-      <div class="hd"><span>第 ${t.name.match(/_(\d+)\./)[1]} 遍${t.report?.duration ? ` · ${t.report.duration} 秒` : ''}${t.audio ? ' · 有 WAV' : ''}</span>
+      <div class="hd"><span>第 ${t.name.match(/_(\d+)\./)[1]} 遍${takeDur(t) != null ? ` · <b class="dur${isShort(t) ? ' short' : ''}">${fmtDur(takeDur(t))}${isShort(t) ? ' 太短' : ''}</b>` : ''}${t.audio ? ' · 有 WAV' : ''}</span>
         <button data-pick="${esc(t.name)}" title="选这遍，进入下一段（P 选最新一遍）">${icon('check')}${S.picks[L.id] === t.name ? '已选这遍' : '选这遍'}</button>
         <button data-trash="${esc(t.name)}" title="删除并马上重录（移到废纸篓，可以放回）" aria-label="删除这遍并重录">${icon('trash')}删掉重录</button>${S.store?.mac ? `<button data-reveal="${esc(t.name)}" title="在 Finder 中显示" aria-label="在 Finder 中显示">${icon('find')}</button>` : ''}</div>
       <video controls preload="metadata" src="${esc(withV(`/take/${t.name}`))}"></video>
@@ -1605,9 +1615,9 @@ async function startRec() {
   const rec = new MediaRecorder(S.stream, { ...(S.mime ? { mimeType: S.mime } : {}), videoBitsPerSecond: videoBps(), audioBitsPerSecond: 320e3 });
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   const lineId = line().id, devices = deviceQuery(), lit = S.lightTake = [];
-  rec.onstop = () => { if (!rec.cancelled) { const l = takeLight(lit); upload(new Blob(chunks, { type: rec.mimeType }), lineId, rec.mimeType, devices + (l ? '&light=' + encodeURIComponent(JSON.stringify(l)) : '')); } };
+  rec.onstop = () => { if (!rec.cancelled) { const l = takeLight(lit), dur = (performance.now() - t0) / 1000; upload(new Blob(chunks, { type: rec.mimeType }), lineId, rec.mimeType, devices + (l ? '&light=' + encodeURIComponent(JSON.stringify(l)) : '') + `&dur=${dur.toFixed(1)}&lead=${S.lead}`); } };
   // Rolling starts during the countdown, so the first word always has quiet room in front of it.
-  rec.start(1000); S.rec = rec; S.recording = true; S.peak = -99; S.t0 = performance.now();
+  rec.start(1000); S.rec = rec; S.recording = true; S.peak = -99; S.t0 = performance.now(); const t0 = S.t0; replayClose();
   setRecUi(true); renderCount(); setSt('录制中');
   followStart();
   const box = $('count'); box.classList.remove('hide');
@@ -1643,7 +1653,7 @@ const takeAv = name => Object.values(S.takes).flat().find(t => t.name === name)?
 function avSet(v, name) { v._delay.delayTime.value = Math.max(0, Math.min(1, takeAv(name))); }
 // Sound that arrives early is held back while playing here. Sound that arrives late cannot be fixed in a player; the export does it.
 document.addEventListener('play', e => {
-  const v = e.target; if (!v.matches?.('#takes video, #rvVideo')) return;
+  const v = e.target; if (!v.matches?.('#takes video, #rvVideo, #replayVideo')) return;
   const name = decodeURIComponent((v.currentSrc || v.src).split('/take/')[1]?.split('?')[0] || '');
   try {
     AV.ctx ||= new AudioContext(); AV.ctx.resume();
@@ -1704,8 +1714,10 @@ async function upload(blob, id, mime, devices, attempt = 1) {
     const type = mime.split(';')[0];
     const r = await fetch(withV(`/api/take?id=${encodeURIComponent(id)}&${devices}${S.saveAudio && id !== '_clap' ? '&audio=1' : ''}`), { method: 'PUT', headers: { 'Content-Type': type }, body: blob });
     if (!r.ok) throw new Error(r.status);
-    const saved = (await r.json()).name;
-    S.uploading--; setSt('已存好，机器正在检查');
+    const saved = (await r.json()).name, q = new URLSearchParams(devices), dur = +q.get('dur'), spoke = dur - (+q.get('lead') || 0);
+    const short = spoke < SHORT_TAKE;
+    if (id !== '_clap') S.lastTake = { name: saved, id, dur };
+    S.uploading--; setSt(short ? `这一遍只有 ${fmtDur(dur)}，像是没录全，按 C 重录` : `已存好${isFinite(dur) ? `（${fmtDur(dur)}）` : ''}，机器正在检查`, short);
     await refresh();
     if (S.keepLast) { // storage: a take is large, so the earlier ones of this segment go to the Trash, where they can be put back
       const old = (S.takes[id] || []).filter(t => t.name !== saved);
@@ -1714,11 +1726,16 @@ async function upload(blob, id, mime, devices, attempt = 1) {
     }
     // Stopping a take means "this one": it is picked, the card says so, and the next segment comes up by itself.
     // C during the card records this segment again instead; the arrow keys go back any time.
+    if (short) { // a few seconds is a take that went wrong: keep it, but do not pick it or move on
+      renderLine();
+      if (line().id === id && !S.recording && !S.counting) banner('bad', `⚠ 只录了 ${fmtDur(dur)}`, '太短，像是没录全 · 按 C 重录这段，W 看一眼');
+      return;
+    }
     await api('/api/pick', { method: 'POST', body: JSON.stringify({ id, name: saved }) }).catch(() => {}); await refresh();
     renderLine();
     if (line().id === id && !S.recording && !S.counting && !S.rv.open) {
       const last = S.idx >= S.lines.length - 1, run = S.run;
-      banner('ok', `✓ 第 ${S.idx + 1} 段录好了`, last ? '已保存 · 最后一段也录完了，按 V 回顾' : '已保存 · 马上到下一段（不满意按 C 重录这段）');
+      banner('ok', `✓ 第 ${S.idx + 1} 段录好了 · ${fmtDur(dur)}`, last ? '已保存 · 最后一段也录完了 · W 看刚才这遍 · V 回顾' : '已保存 · 马上到下一段 · W 看刚才这遍 · C 重录这段');
       if (!last) setTimeout(() => {
         if (S.run !== run || line().id !== id || S.recording || S.counting || S.rv.open || editOpen()) return;
         go(S.idx + 1); banner('next', `第 ${S.idx + 1} / ${S.lines.length} 段`, `${line().chapter || ''} · 准备好按空格`);
@@ -1741,6 +1758,39 @@ function go(i) {
   if (S.recording || S.switching || i < 0 || i >= S.lines.length) return;
   S.idx = i; renderLine();
   api('/api/position', { method: 'POST', body: JSON.stringify({ id: line().id }) }).catch(() => {});
+}
+// The take just recorded, or else the newest of this segment, or the one picked for the segment before.
+function latestTake() {
+  const all = Object.values(S.takes).flat(), known = S.lastTake && all.find(t => t.name === S.lastTake.name);
+  if (known) return known;
+  const here = (S.takes[line()?.id] || []).at(-1); if (here) return here;
+  const prev = S.lines[S.idx - 1]; return prev && all.find(t => t.name === S.picks[prev.id]) || null;
+}
+function replayLatest() {
+  if (S.recording || S.counting) return toast('录着呢：停下来再按 W 看');
+  if (S.uploading) return toast('还在存，等它存好再按 W');
+  const t = latestTake(); if (!t) return toast('还没有录过，没有可看的');
+  const id = t.name.replace(/_\d+\.\w+$/, ''), L = S.allLines.find(l => l.id === id), i = S.lines.findIndex(l => l.id === id);
+  const label = `▶ ${i >= 0 ? `第 ${i + 1} 段 · ` : ''}第 ${takeNo(t)} 遍${takeDur(t) != null ? ` · ${fmtDur(takeDur(t))}` : ''}`, sub = `${L?.chapter || ''} · W 从头再看 · Esc 关`;
+  const src = withV(`/take/${encodeURIComponent(t.name)}`);
+  S.replaying = true; banner(null);
+  if (PM.here || S.pmRemote) pmSend({ k: 'play', src, label, sub }); // on the glass, where the reader is looking
+  else playIn($('replay'), src, label, sub);
+}
+// Starts at once with sound; a window the reader has not touched may only play muted, and says so.
+function playIn(box, src, label, sub) {
+  const v = box.querySelector('video'), tag = box.querySelector('.replayTag');
+  tag.innerHTML = `${esc(label)}<small>${esc(sub)}</small>`;
+  box.classList.remove('hide'); v.muted = false;
+  if (v.getAttribute('src') !== src) v.src = src; v.currentTime = 0;
+  v.onended = () => setTimeout(() => replayClose(), 500);
+  v.play().catch(() => { v.muted = true; v.play().catch(() => {}); tag.innerHTML = `${esc(label)}<small>没有声音：点一下这块屏，再按 W</small>`; });
+}
+function replayClose(local) {
+  for (const id of ['replay', 'pmPlay']) { const b = $(id); if (!b.classList.contains('hide')) { b.querySelector('video').pause(); b.classList.add('hide'); } }
+  if (PM_WINDOW) { pmCh.postMessage({ k: 'played' }); return; }
+  if (S.replaying && !local && S.pmRemote) pmCh.postMessage({ k: 'stopPlay' });
+  S.replaying = false;
 }
 function playRef() { if (!line().ref) return; $('ref').currentTime = 0; $('ref').play(); }
 async function say() {
@@ -1910,6 +1960,11 @@ const pickedTake = id => { const n = S.picks[id]; return (S.takes[id] || []).fin
 const lastTake = id => (S.takes[id] || []).at(-1);
 const keptTake = id => pickedTake(id) || lastTake(id); // the one a clean-up leaves
 const takeNo = t => t.name.match(/_(\d+)\./)[1];
+// Length of a take as m:ss. The page measures it when the take stops, so it shows at once, before the check.
+const takeDur = t => t?.dur ?? t?.report?.duration ?? null;
+const fmtDur = sec => { if (sec == null || !isFinite(sec)) return ''; const n = Math.round(sec); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+const SHORT_TAKE = 5; // seconds of speech: below this a take is almost surely cut off
+const isShort = t => takeDur(t) != null && takeDur(t) - (t.lead || 0) < SHORT_TAKE;
 const rvRows = () => S.allLines.filter(l => !l.clap && (S.takes[l.id] || []).length);
 const rvExtra = () => rvRows().flatMap(l => S.takes[l.id].filter(t => t !== keptTake(l.id)));
 function renderReview() {
@@ -1920,10 +1975,10 @@ function renderReview() {
   $('rvPlayAll').classList.toggle('hide', rows.length < 2); $('rvBack').classList.toggle('hide', !rows.length);
   $('rvList').innerHTML = rows.length ? rows.map((l, i) => {
     const list = S.takes[l.id], keep = keptTake(l.id), open = S.rv.wide.has(l.id) && list.length > 1, bad = keep.report?.notes?.length;
-    const one = t => `<div class="rvTake ${S.rv.take === t.name ? 'cur' : ''}"><button class="rvPlay" data-id="${esc(l.id)}" data-take="${esc(t.name)}">第 ${takeNo(t)} 遍${t.report?.duration ? ` · ${Math.round(t.report.duration)} 秒` : ''}${S.picks[l.id] === t.name ? ' · <b>已选</b>' : t === keep ? ' · 留这遍' : ''}${t.report?.notes?.length ? ` · <i>${t.report.notes.length} 条提示</i>` : ''}</button><button data-pick="${esc(t.name)}" data-id="${esc(l.id)}" title="选这遍">${icon('check')}</button><button data-del="${esc(t.name)}" title="删除这一遍（移到废纸篓）">${icon('trash')}</button></div>`;
+    const one = t => `<div class="rvTake ${S.rv.take === t.name ? 'cur' : ''}"><button class="rvPlay" data-id="${esc(l.id)}" data-take="${esc(t.name)}">第 ${takeNo(t)} 遍${takeDur(t) != null ? ` · ${fmtDur(takeDur(t))}${isShort(t) ? ' 太短' : ''}` : ''}${S.picks[l.id] === t.name ? ' · <b>已选</b>' : t === keep ? ' · 留这遍' : ''}${t.report?.notes?.length ? ` · <i>${t.report.notes.length} 条提示</i>` : ''}</button><button data-pick="${esc(t.name)}" data-id="${esc(l.id)}" title="选这遍">${icon('check')}</button><button data-del="${esc(t.name)}" title="删除这一遍（移到废纸篓）">${icon('trash')}</button></div>`;
     return `<div class="rvRow ${S.rv.id === l.id ? 'cur' : ''}">
       <button class="rvMain" data-id="${esc(l.id)}"><span class="n">${i + 1}</span><span class="tx"><small>${esc(l.chapter || '')}${l.of ? ' · 短段' : l.covers ? ' · 长段' : ''}</small>${esc(plain(l.t))}</span></button>
-      <div class="rvMeta"><span class="tag ${S.picks[l.id] ? 'ok' : ''}">${S.picks[l.id] ? '已选' : '没选'} · 第 ${takeNo(keep)} 遍${keep.report?.duration ? ` · ${Math.round(keep.report.duration)} 秒` : ''}</span>${bad ? `<span class="tag warn">${bad} 条提示</span>` : ''}
+      <div class="rvMeta"><span class="tag ${S.picks[l.id] ? 'ok' : ''}">${S.picks[l.id] ? '已选' : '没选'} · 第 ${takeNo(keep)} 遍${takeDur(keep) != null ? ` · ${fmtDur(takeDur(keep))}` : ''}</span>${bad ? `<span class="tag warn">${bad} 条提示</span>` : ''}
         ${list.length > 1 ? `<button data-wide="${esc(l.id)}">${open ? '收起' : `展开 ${list.length} 遍`}</button>` : ''}<button data-delall="${esc(l.id)}" title="删掉这一段的全部录音（移到废纸篓）">${icon('trash')}${list.length > 1 ? `全部 ${list.length} 遍` : ''}</button></div>
       ${open ? `<div class="rvTakes">${list.slice().reverse().map(one).join('')}</div>` : ''}</div>`;
   }).join('') : '<div id="rvEmpty">还没有录音。<br>关掉这个页面，按空格开始录。</div>';
@@ -1935,7 +1990,7 @@ function rvShow(id, autoplay, takeName) {
   const t = S.takes[L.id].find(x => x.name === takeName) || keptTake(L.id);
   S.rv.id = L.id; S.rv.take = t.name; remember('coach-review', L.id);
   $('rvNow').innerHTML = marked(L.t);
-  $('rvNowSub').textContent = `${L.chapter || ''} · 第 ${takeNo(t)} 遍${S.picks[L.id] === t.name ? '（已选）' : ''}${t.report?.duration ? ` · ${t.report.duration} 秒` : ''}${t.report?.notes?.length ? ' · ' + t.report.notes.join('；') : ''}`;
+  $('rvNowSub').textContent = `${L.chapter || ''} · 第 ${takeNo(t)} 遍${S.picks[L.id] === t.name ? '（已选）' : ''}${takeDur(t) != null ? ` · ${fmtDur(takeDur(t))}` : ''}${t.report?.notes?.length ? ' · ' + t.report.notes.join('；') : ''}`;
   renderReview();
   document.querySelector('#rvList .rvRow.cur')?.scrollIntoView({ block: 'nearest' });
   if (v.getAttribute('src') !== withV(`/take/${t.name}`)) v.src = withV(`/take/${t.name}`); else if (autoplay) { v.currentTime = 0; v.play().catch(() => {}); }
@@ -2019,6 +2074,8 @@ function handleKey(e) {
   if (S.rv.open) { if (e.key === 'Escape') closeReview(); return; }
   if (e.target.matches?.("select") || $('studio').classList.contains('hide') || !$('held').classList.contains('hide')) return;
   if (e.key === 'x' || e.key === 'X') { if (PM.here) pmKey('x'); else if (S.pmRemote) { S.pmBig = !S.pmBig; pmSend({ k: 'pmKey', key: 'x' }); pmLightSend(); } else camFull(); return; }
+  if (e.key === 'w' || e.key === 'W') { replayLatest(); return; }
+  if (e.key === 'Escape' && S.replaying && !S.recording) { replayClose(); return; }
   if (e.key === 'Escape') { // leaving a big view comes first; the next Esc cancels the take
     if (pmBigOn()) { if (PM.here) pmKey('x'); else { S.pmBig = false; pmSend({ k: 'pmKey', key: 'x' }); } return; }
     if (camFullOn()) { document.exitFullscreen().catch(() => {}); return; }
@@ -2082,6 +2139,8 @@ function pmHandle(m) {
   else if (m.k === 'banner') { if (PM_WINDOW) bannerLocal(m.kind, m.title, m.sub); }
   else if (m.k === 'guide') document.body.classList.toggle('noguide', m.off);
   else if (m.k === 'pmKey') pmKey(m.key);
+  else if (m.k === 'play') playIn($('pmPlay'), m.src, m.label, m.sub);
+  else if (m.k === 'stopPlay') { $('pmPlay').querySelector('video').pause(); $('pmPlay').classList.add('hide'); }
   else if (m.k === 'light') { PM.light = m; if (PM.big) { $('pmLight').innerHTML = m.card; $('pmFaceSvg').innerHTML = m.marks; } }
   else if (m.k === 'close' && PM_WINDOW) window.close();
 }
@@ -2261,6 +2320,7 @@ pmCh.onmessage = ({ data: m }) => {
   }
   if (m.k === 'hello') { S.pmRemote = true; S.pmBig = false; pmHello?.(); renderPmBtn(); pmSync(); }
   else if (m.k === 'big') { S.pmBig = m.on; pmLightSend(); }
+  else if (m.k === 'played') S.replaying = false;
   else if (m.k === 'bye') { S.pmRemote = false; S.pmBig = false; if (recall('coach-pm') === 'screen') remember('coach-pm', null); renderPmBtn(); }
   else if (m.k === 'key') handleKey({ key: m.key, code: m.code, target: {}, preventDefault() {} });
 };
@@ -2299,6 +2359,7 @@ if (PM_WINDOW) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '?' || e.key === '/' || (e.key === 'Escape' && !$('keys').classList.contains('hide'))) { e.preventDefault(); return toggleKeys(e.key === 'Escape' ? false : undefined); }
     if (PM_KEYS.has(e.key.toLowerCase())) return pmKey(e.key);
+    if (e.key === 'Escape' && !$('pmPlay').classList.contains('hide')) { e.preventDefault(); return replayClose(); }
     if (e.key === 'Escape' && PM.big) { e.preventDefault(); return pmKey('x'); }
     e.preventDefault();
     pmCh.postMessage({ k: 'key', key: e.key, code: e.code });

@@ -176,6 +176,15 @@ LIGHT_KEYS = ("face", "side", "clip", "bg", "hue")
 LIGHT_EXTRA = ("sat", "eye", "size", "x")
 
 
+def seconds(v):
+    """A length the page measured, or None."""
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    return round(x, 1) if 0 <= x < 24 * 3600 else None
+
+
 def clean_light(text):
     """Face lighting measured by the page: numbers only, so nothing else reaches disk."""
     try:
@@ -322,6 +331,8 @@ class Session:
             takes.setdefault(line_id, []).append({
                 "av": pairs.get(f"{d.get('mic', '')}|{d.get('cam', '')}", {}).get("offset"),  # seconds the picture runs late
                 "light": d.get("light"),
+                "dur": d.get("dur"),  # seconds in the file, countdown included
+                "lead": d.get("lead"),
                 "name": f.name,
                 "audio": (self.audio / (f.stem + ".wav")).is_file(),
                 "size": f.stat().st_size,
@@ -746,7 +757,8 @@ class Handler(BaseHTTPRequestHandler):
         final = s.takes / name
         part.replace(final)
         (s.reports / (final.stem + ".devices.json")).write_text(json.dumps(
-            {"mic": q.get("mic", [""])[0], "cam": q.get("cam", [""])[0], "light": clean_light(q.get("light", [""])[0])},
+            {"mic": q.get("mic", [""])[0], "cam": q.get("cam", [""])[0], "light": clean_light(q.get("light", [""])[0]),
+             "dur": seconds(q.get("dur", [""])[0]), "lead": seconds(q.get("lead", [""])[0])},  # the page's own clock: known at once
             ensure_ascii=False), "utf-8")
         if q.get("audio", [""])[0] == "1":
             s.want_audio.add(final.name)

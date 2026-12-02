@@ -81,6 +81,7 @@ Each folder is one **version** of the project, for example the Chinese reading a
 | T | Teleprompter for a glass rig, on a second screen when there is one |
 | Shift+T | Teleprompter on this screen, whatever else is connected |
 | M / K / L | In the teleprompter: flip the text / show yourself / scroll on or off |
+| W | Play the take you just recorded, from the start, filling the screen (on the teleprompter when one is open). Esc closes it; it closes by itself at the end |
 | X | See yourself full screen with the lighting readings (skin level, left-right ratio, background, skin tone, framing): on the teleprompter when one is open, the preview otherwise. X or Esc goes back |
 | G | Framing guide: grid, head-and-shoulders outline, eye line. Never recorded |
 | ⛶ on the preview | Full-screen preview, to set up framing before a take. Esc exits |

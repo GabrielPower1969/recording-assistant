@@ -1,0 +1,77 @@
+# readme-kit spec · colours from design/tokens.css and design/DESIGN.md: Bauhaus blue #1F5FA8 (chosen), record red #E2452D, housing #ECE9DF
+name: Recording Assistant
+kicker: Local web app · teleprompter + recorder
+glyph: "RA"
+tagline: Read a script to camera line by line. The software keeps sound and picture in step, saves and checks every take.
+tags: [teleprompter, sound + picture, lighting check, hand gestures, export at -20 LUFS, nothing uploaded]
+colors:
+  primary: "#1F5FA8"
+  accent: "#E2452D"
+  background: "#F4F2EA"
+  ink: "#26282A"
+
+architecture:
+  title: One page in Chrome, one small server, your own disk
+  columns:
+    - title: You
+      arrow: reads
+      items:
+        - {name: lines.json, note: "Your script, one segment per idea, with stress and pause marks"}
+        - {name: Camera + microphone, note: "Chosen in the page; offset measured with three claps"}
+        - {name: Glass teleprompter, note: "Optional second screen, text mirrored"}
+    - title: The page (Chrome)
+      arrow: each take
+      items:
+        - {name: assets/coach.html, note: "Prompter that follows your voice, recorder, review", highlight: true}
+        - {name: vision_worker.js, note: "MediaPipe on this machine: hand gestures, face for lighting"}
+    - title: The server (Python)
+      arrow: writes
+      items:
+        - {name: scripts/serve.py, note: "Standard library only. Saves the take, lists projects", highlight: true}
+        - {name: scripts/analyze.py, note: "Level, silence, pace; missed words with optional mlx-whisper"}
+        - {name: scripts/export.py, note: "Cuts and levels the picked takes"}
+    - title: Your disk
+      items:
+        - {name: <session>/takes/, note: "Every take, at once; deletes go to the Trash", highlight: true}
+        - {name: audio/*.wav, note: "Lossless sound beside each take"}
+        - {name: out/, note: "One .wav + .mp4 per picked segment, manifest.json"}
+  caption: Nothing is uploaded. Transcription and face tracking both run on this computer.
+
+flow:
+  title: One take, start to finish
+  steps:
+    - {title: Count down, text: "Space or a thumbs-up. Three or two seconds."}
+    - {title: Read, text: "The text scrolls with your speaking pace and waits when you pause."}
+    - {title: Stop, text: "Space again. A card says saving, then saved."}
+    - {title: Check, text: "Level, silence and pace at once; missed words if listening is on."}
+    - {title: Pick, text: "Keep it, or C to read the same segment again."}
+    - {title: Export, text: "export.py: picked takes, cut and levelled to -20 LUFS."}
+
+stats:
+  title: Small enough to read, careful where it matters
+  tiles:
+    - {value: "0", label: "Python packages needed for the core"}
+    - {value: "7", label: "lighting checks, read from 478 face points"}
+    - {value: "22", label: "keyboard shortcuts, plus 3 hand gestures"}
+    - {value: "-20", label: "LUFS: every exported take, the same loudness"}
+  bars_title: "Lines of code by file"
+  bars:
+    - {label: "The page (assets/coach.html)", value: 2384, highlight: true}
+    - {label: "Server (scripts/serve.py)", value: 927}
+    - {label: "Checks (scripts/analyze.py)", value: 254}
+    - {label: "Follow-along builder (followalong.py)", value: 145}
+    - {label: "Voice samples (tts.py)", value: 100}
+    - {label: "Vision worker (vision_worker.js)", value: 90}
+    - {label: "Export (scripts/export.py)", value: 86}
+  source: "wc -l on the files; imports in scripts/*.py; lighting table and key table in this README; TARGET_LUFS in export.py (2026-12-05)."
+
+terminal:
+  title: Mac without Docker (tested 2026-12-05 on a fresh clone)
+  lines:
+    - "$ git clone https://github.com/GabrielPower1969/recording-assistant.git && cd recording-assistant"
+    - "$ mkdir -p sessions/demo && cp examples/demo/lines.json sessions/demo/"
+    - "$ python3 scripts/serve.py sessions/demo --no-whisper --port 8799   # default port is 8765"
+    - "Project on the list: demo"
+    - "demo:"
+    - "  demo: …/sessions/demo (3 segments, 0 takes)"
+    - "Recording coach: open http://localhost:8799/ in Chrome"

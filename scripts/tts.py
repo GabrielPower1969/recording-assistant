@@ -5,7 +5,7 @@
 
 Runs fully on this Mac (mlx-audio); nothing is sent anywhere and no model is downloaded here: it uses the
 Qwen3-TTS model already in the Hugging Face cache and the Python that has mlx-audio installed.
-  QWEN_TTS_PYTHON  python with mlx_audio (default: <workspace>/4-business/doodlive/.venv-voice/bin/python)
+  QWEN_TTS_PYTHON  python with mlx_audio (default: <workspace>/4-business/onestoryalive/.venv-voice/bin/python)
   QWEN_TTS_MODEL   model id or local folder (default: mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit)
 manifest.json keeps the text each clip was made from. When a line is changed on the page (E), its text no longer
 matches, so the page plays ordinary browser speech for that line until this script is run again.
@@ -14,7 +14,7 @@ import argparse, contextlib, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 WS = Path(__file__).resolve().parents[4]          # <workspace>/.claude/skills/recording-coach/scripts
-PY = os.environ.get("QWEN_TTS_PYTHON", str(WS / "4-business/doodlive/.venv-voice/bin/python"))
+PY = os.environ.get("QWEN_TTS_PYTHON", str(WS / "4-business/onestoryalive/.venv-voice/bin/python"))
 MODEL = os.environ.get("QWEN_TTS_MODEL", "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit")
 LANGS = {"en": "english", "zh": "chinese"}
 INSTRUCT = {"en": "A warm, confident New Zealand tech community host. Clear, natural, upbeat, not rushed.",
@@ -35,7 +35,7 @@ def page_text(t: str) -> str:
 @contextlib.contextmanager
 def gpu_lock():
     """Share the doodlive GPU lock when it is there, so two Qwen runs never fight over the GPU."""
-    sys.path.insert(0, str(WS / "4-business/doodlive/tools/story"))
+    sys.path.insert(0, str(WS / "4-business/onestoryalive/tools/story"))
     try:
         import tts_lock
         with tts_lock.held("recording-coach tts"):

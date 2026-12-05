@@ -40,7 +40,7 @@ Before: you juggle a script on one screen, a recorder on another, and find out a
 **Mac (or Linux) without Docker.** The core uses only the Python standard library.
 
 ```bash
-git clone https://github.com/GabrielPower1969/onemore-recorder.git && cd recording-assistant
+git clone https://github.com/OneMoreGab/onemore-recorder.git && cd recording-assistant
 mkdir -p sessions/demo && cp examples/demo/lines.json sessions/demo/
 python3 scripts/serve.py sessions/demo --no-whisper
 ```

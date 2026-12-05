@@ -94,7 +94,7 @@ python3 scripts/launcher.py <新版本文件夹> "慕溪跟读-路得记"       
 
 外观、配色、图标和效果图都在仓库的 `design/` 里，别的项目要用这个外观或展示录音教练，直接引用这些文件：
 
-- 资产清单（每个文件的用途、尺寸和固定链接）：`design/README.md`，https://raw.githubusercontent.com/GabrielPower1969/recording-assistant/main/design/README.md
+- 资产清单（每个文件的用途、尺寸和固定链接）：`design/README.md`，https://raw.githubusercontent.com/OneMoreGab/recording-assistant/main/design/README.md
 - 设计说明：`design/DESIGN.md`（方向、配色、字体、间距、组件规则；第一条是卡片不加侧边彩条）
 - 设计变量：`design/tokens.css`，白天、黑夜两套。它由 `assets/coach.html` 里 `tokens:start` 到 `tokens:end` 那一段生成，改了颜色就跑 `python3 scripts/export_tokens.py`
 - 效果图：`design/screenshots/`（白天、黑夜；首页、录制前、录制中、存好、快捷键表）

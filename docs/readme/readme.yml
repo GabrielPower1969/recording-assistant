@@ -68,7 +68,7 @@ stats:
 terminal:
   title: Mac without Docker (tested 2026-12-05 on a fresh clone)
   lines:
-    - "$ git clone https://github.com/GabrielPower1969/onemore-recorder.git && cd recording-assistant"
+    - "$ git clone https://github.com/OneMoreGab/onemore-recorder.git && cd recording-assistant"
     - "$ mkdir -p sessions/demo && cp examples/demo/lines.json sessions/demo/"
     - "$ python3 scripts/serve.py sessions/demo --no-whisper --port 8799   # default port is 8765"
     - "Project on the list: demo"
